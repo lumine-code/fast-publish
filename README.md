@@ -32,7 +32,7 @@ Commands available in `lumine-workspace`:
 
 ## Services
 
-- `tree-view.selection`: consumed to read the selected directories that publishing commands operate on.
+- `tree-view.selection`: consumed to read the clicked directory and the selection snapshot for batch publishing.
 
 ## Contributing
 

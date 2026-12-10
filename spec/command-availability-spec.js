@@ -8,10 +8,14 @@ describe("Fast Publish command availability", () => {
     target.className = "tree-view";
     lumine.workspace.getElement().appendChild(target);
     leases = new CompositeDisposable();
-    snapshot = { count: 0, directoryCount: 0, paths: [] };
+    snapshot = { entries: [] };
     paths = jasmine.createSpy("materialize selection").and.returnValue([__dirname]);
     leases.add(
-      main.consumeTreeViewSelection({ getSelectionSnapshot: () => snapshot, selectedPaths: paths }),
+      main.consumeTreeViewSelection({
+        getEntryForTarget: () => null,
+        getSelectionSnapshot: () => snapshot,
+        selectedPaths: paths,
+      }),
     );
   });
   afterEach(() => {
@@ -22,7 +26,7 @@ describe("Fast Publish command availability", () => {
     const has = (id) => lumine.commands.canDispatch(target, "fast-publish:" + id);
     expect(has("git-patch")).toBe(false);
     expect(has("stop")).toBe(false);
-    snapshot = { count: 1, directoryCount: 1 };
+    snapshot = { entries: [{ path: __dirname, kind: "directory" }] };
     expect(has("git-patch")).toBe(true);
     expect(paths).not.toHaveBeenCalled();
     let finish;
@@ -35,6 +39,7 @@ describe("Fast Publish command availability", () => {
     expect(publish).toHaveBeenCalledTimes(1);
     finish();
     await running;
+    expect(paths).not.toHaveBeenCalled();
     expect(has("git-patch")).toBe(true);
     expect(has("stop")).toBe(false);
   });

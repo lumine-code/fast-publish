@@ -55,40 +55,116 @@ describe("fast-publish", () => {
   });
 
   describe("the consumed tree-view service", () => {
-    it("publishes every selected directory", async () => {
-      const disposable = mainModule.consumeTreeViewSelection({
-        selectedPaths: () => [__dirname],
-        getSelectionSnapshot: () => ({ directoryCount: 1 }),
-      });
-      spyOn(mainModule, "publish");
+    const projectPath = path.dirname(__dirname);
+    const command = "fast-publish:git-patch";
+    const projectDirectory = { path: projectPath, kind: "directory" };
+    const specDirectory = { path: __dirname, kind: "directory" };
+    let disposable, treeView, target, clickedEntry, entries;
 
-      const treeView = document.createElement("div");
+    beforeEach(() => {
+      entries = [];
+      clickedEntry = null;
+      treeView = document.createElement("div");
       treeView.classList.add("tree-view");
+      target = document.createElement("span");
+      treeView.appendChild(target);
       workspaceElement.appendChild(treeView);
-      lumine.commands.dispatch(treeView, "fast-publish:git-patch");
-
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(mainModule.publish).toHaveBeenCalledWith(__dirname, "patch");
-
-      disposable.dispose();
-      expect(mainModule.treeView).toBeNull();
+      disposable = mainModule.consumeTreeViewSelection({
+        getEntryForTarget: (element) => (element === target ? clickedEntry : null),
+        getSelectionSnapshot: () => ({ entries }),
+      });
+      spyOn(mainModule, "publish").and.resolveTo();
     });
 
-    it("skips selected files, publishing directories only", async () => {
-      mainModule.consumeTreeViewSelection({
-        selectedPaths: () => [__filename, __dirname],
-        getSelectionSnapshot: () => ({ directoryCount: 1 }),
+    afterEach(() => {
+      disposable.dispose();
+      treeView.remove();
+    });
+
+    it("publishes selected directories in snapshot order, skipping files", async () => {
+      entries = [specDirectory, { path: __filename, kind: "file" }, projectDirectory];
+
+      await lumine.commands.dispatch(treeView, command);
+
+      expect(mainModule.publish.calls.allArgs()).toEqual([
+        [__dirname, "patch"],
+        [projectPath, "patch"],
+      ]);
+    });
+
+    it("publishes the clicked directory when it is outside the selection", async () => {
+      entries = [projectDirectory];
+      clickedEntry = specDirectory;
+
+      expect(lumine.commands.canDispatch(target, command)).toBe(true);
+      await lumine.commands.dispatch(target, command);
+
+      expect(mainModule.publish.calls.allArgs()).toEqual([[__dirname, "patch"]]);
+    });
+
+    it("skips a directory entry whose path is now a file", async () => {
+      clickedEntry = { path: __filename, kind: "directory" };
+
+      expect(lumine.commands.canDispatch(target, command)).toBe(true);
+      await lumine.commands.dispatch(target, command);
+
+      expect(mainModule.publish).not.toHaveBeenCalled();
+    });
+
+    it("keeps the selected batch when a selected directory is clicked", async () => {
+      entries = [projectDirectory, specDirectory];
+      clickedEntry = specDirectory;
+      let finishFirst;
+      const firstRelease = new Promise((resolve) => (finishFirst = resolve));
+      mainModule.publish.and.returnValues(firstRelease, Promise.resolve());
+
+      const running = lumine.commands.dispatch(target, command);
+      expect(mainModule.publish.calls.allArgs()).toEqual([[projectPath, "patch"]]);
+      entries = [];
+      disposable.dispose();
+      finishFirst();
+      await running;
+
+      expect(mainModule.publish.calls.allArgs()).toEqual([
+        [projectPath, "patch"],
+        [__dirname, "patch"],
+      ]);
+    });
+
+    for (const entry of [
+      { path: __filename, kind: "file" },
+      { path: null, kind: "synthetic-root" },
+    ]) {
+      it(`disables release for a clicked ${entry.kind} even with a directory selected`, () => {
+        entries = [projectDirectory];
+        clickedEntry = entry;
+
+        expect(lumine.commands.canDispatch(target, command)).toBe(false);
+        expect(lumine.commands.dispatch(target, command)).toBeNull();
+        expect(mainModule.publish).not.toHaveBeenCalled();
       });
-      spyOn(mainModule, "publish");
+    }
 
-      const treeView = document.createElement("div");
-      treeView.classList.add("tree-view");
-      workspaceElement.appendChild(treeView);
-      lumine.commands.dispatch(treeView, "fast-publish:git-minor");
+    it("disables a directory-shaped row when the selection service is unavailable", () => {
+      disposable.dispose();
+      target.className = "entry directory";
+      target.getPath = jasmine.createSpy("row path").and.returnValue(__dirname);
 
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      expect(mainModule.publish).toHaveBeenCalledTimes(1);
-      expect(mainModule.publish).toHaveBeenCalledWith(__dirname, "minor");
+      expect(lumine.commands.canDispatch(target, command)).toBe(false);
+      expect(lumine.commands.dispatch(target, command)).toBeNull();
+      expect(target.getPath).not.toHaveBeenCalled();
+      expect(mainModule.publish).not.toHaveBeenCalled();
+    });
+
+    it("disables release when the provider can only identify the selection", () => {
+      disposable.dispose();
+      disposable = mainModule.consumeTreeViewSelection({
+        getSelectionSnapshot: () => ({ entries: [projectDirectory] }),
+      });
+
+      expect(lumine.commands.canDispatch(target, command)).toBe(false);
+      expect(lumine.commands.dispatch(target, command)).toBeNull();
+      expect(mainModule.publish).not.toHaveBeenCalled();
     });
   });
 
@@ -231,9 +307,14 @@ describe("fast-publish", () => {
         resolveFirst();
         lumine.commands.dispatch(workspaceElement, "fast-publish:stop");
       });
-      mainModule.consumeTreeViewSelection({
-        selectedPaths: () => [__dirname, path.dirname(__dirname)],
-        getSelectionSnapshot: () => ({ directoryCount: 2 }),
+      const selection = mainModule.consumeTreeViewSelection({
+        getEntryForTarget: () => null,
+        getSelectionSnapshot: () => ({
+          entries: [__dirname, path.dirname(__dirname)].map((path) => ({
+            path,
+            kind: "directory",
+          })),
+        }),
       });
 
       const treeView = document.createElement("div");
@@ -244,6 +325,7 @@ describe("fast-publish", () => {
       await firstStarted;
       await new Promise((resolve) => requestAnimationFrame(resolve));
       expect(mainModule.publish).toHaveBeenCalledTimes(1);
+      selection.dispose();
     });
   });
 

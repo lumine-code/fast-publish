@@ -20,15 +20,19 @@ describe("Fast Publish selection service leases", () => {
     providers.forEach((provider) => provider.dispose());
     await lumine.packages.deactivatePackage("fast-publish");
   });
+  function selection(...paths) {
+    const entries = paths.map((path) => ({ path, kind: "directory" }));
+    return { getEntryForTarget: () => null, getSelectionSnapshot: () => ({ entries }) };
+  }
+
   function provide(value) {
-    value.getSelectionSnapshot ??= () => ({ directoryCount: value.selectedPaths().length });
     const registration = hub.provide("tree-view.selection", "1.0.0", value);
     providers.push(registration);
     return registration;
   }
 
   it("keeps batch selection when one of two shared payload leases ends", async () => {
-    const service = { selectedPaths: () => paths };
+    const service = selection(...paths);
     const first = provide(service);
     provide(service);
     first.dispose();
@@ -39,8 +43,8 @@ describe("Fast Publish selection service leases", () => {
   });
 
   it("restores a previous live distinct selector when the latest provider ends", async () => {
-    provide({ selectedPaths: () => paths });
-    const latest = provide({ selectedPaths: () => [__dirname] });
+    provide(selection(...paths));
+    const latest = provide(selection(__dirname));
     latest.dispose();
 
     await lumine.commands.dispatch(tree, "fast-publish:git-minor");
@@ -49,7 +53,7 @@ describe("Fast Publish selection service leases", () => {
   });
 
   it("does not let a retained old lease remove the same payload in a later activation", async () => {
-    const service = { selectedPaths: () => paths };
+    const service = selection(...paths);
     const old = provide(service);
     await lumine.packages.deactivatePackage("fast-publish");
     main = (await lumine.packages.activatePackage("fast-publish")).mainModule;
@@ -63,9 +67,9 @@ describe("Fast Publish selection service leases", () => {
   });
 
   it("selects exact surviving A-B-A edge order for actual release dispatch", async () => {
-    const first = { selectedPaths: () => paths };
+    const first = selection(...paths);
     provide(first);
-    const middle = provide({ selectedPaths: () => [__dirname] });
+    const middle = provide(selection(__dirname));
     const newest = provide(first);
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
     expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "patch"]));
