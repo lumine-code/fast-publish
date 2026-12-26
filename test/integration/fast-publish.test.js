@@ -1,6 +1,5 @@
 const { describe, beforeEach, it, afterEach } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -89,13 +88,10 @@ describe("fast-publish", () => {
 
       await lumine.commands.dispatch(treeView, command);
 
-      assert.deepEqual(
-        mainModule.publish.mock.calls.map((call) => call.arguments),
-        [
-          [__dirname, "patch"],
-          [projectPath, "patch"],
-        ],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule.publish), [
+        [__dirname, "patch"],
+        [projectPath, "patch"],
+      ]);
     });
 
     it("publishes the clicked directory when it is outside the selection", async () => {
@@ -105,10 +101,7 @@ describe("fast-publish", () => {
       assert.equal(lumine.commands.canDispatch(target, command), true);
       await lumine.commands.dispatch(target, command);
 
-      assert.deepEqual(
-        mainModule.publish.mock.calls.map((call) => call.arguments),
-        [[__dirname, "patch"]],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule.publish), [[__dirname, "patch"]]);
     });
 
     it("skips a directory entry whose path is now a file", async () => {
@@ -129,22 +122,16 @@ describe("fast-publish", () => {
       mainModule.publish.mock.mockImplementation(() => releases.shift());
 
       const running = lumine.commands.dispatch(target, command);
-      assert.deepEqual(
-        mainModule.publish.mock.calls.map((call) => call.arguments),
-        [[projectPath, "patch"]],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule.publish), [[projectPath, "patch"]]);
       entries = [];
       disposable.dispose();
       finishFirst();
       await running;
 
-      assert.deepEqual(
-        mainModule.publish.mock.calls.map((call) => call.arguments),
-        [
-          [projectPath, "patch"],
-          [__dirname, "patch"],
-        ],
-      );
+      assert.deepEqual(globalThis.callArgs(mainModule.publish), [
+        [projectPath, "patch"],
+        [__dirname, "patch"],
+      ]);
     });
 
     for (const entry of [
@@ -220,11 +207,7 @@ describe("fast-publish", () => {
       await mainModule.publish(tempDir, "minor");
 
       assert.equal(manifest().version, "1.3.0");
-      assert.ok(
-        mainModule.gitPrepare.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [operations, tempDir, "1.3.0"]),
-        ),
-      );
+      globalThis.assertCalledWith(mainModule.gitPrepare, operations, tempDir, "1.3.0");
       const workflow = runWorkflow.mock.calls.at(-1).arguments;
       assert.equal(workflow[0], "release");
       assert.equal(typeof workflow[1], "function");
@@ -280,11 +263,7 @@ describe("fast-publish", () => {
       await mainModule.publish(tempDir, "patch-if");
 
       assert.equal(manifest().version, "1.2.4");
-      assert.ok(
-        mainModule.gitPrepare.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [operations, tempDir, "1.2.4"]),
-        ),
-      );
+      globalThis.assertCalledWith(mainModule.gitPrepare, operations, tempDir, "1.2.4");
     });
   });
 

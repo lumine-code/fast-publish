@@ -1,6 +1,5 @@
 const { describe, beforeEach, it } = require("node:test");
 const assert = require("node:assert/strict");
-const { isDeepStrictEqual } = require("node:util");
 const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
@@ -45,11 +44,7 @@ describe("Fast Publish version integer preservation", () => {
         JSON.parse(fs.readFileSync(manifestPath, "utf8")).version,
         "1.2.9007199254740993",
       );
-      assert.ok(
-        main.gitPrepare.mock.calls.some((call) =>
-          isDeepStrictEqual(call.arguments, [operations, directory, "1.2.9007199254740993"]),
-        ),
-      );
+      globalThis.assertCalledWith(main.gitPrepare, operations, directory, "1.2.9007199254740993");
     } finally {
       fs.unlinkSync(manifestPath);
       fs.rmdirSync(directory);

@@ -42,7 +42,7 @@ describe("Fast Publish selection service leases", () => {
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
 
     assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
+      globalThis.callArgs(main.publish),
       paths.map((selected) => [selected, "patch"]),
     );
   });
@@ -55,7 +55,7 @@ describe("Fast Publish selection service leases", () => {
     await lumine.commands.dispatch(tree, "fast-publish:git-minor");
 
     assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
+      globalThis.callArgs(main.publish),
       paths.map((selected) => [selected, "minor"]),
     );
   });
@@ -72,7 +72,7 @@ describe("Fast Publish selection service leases", () => {
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
 
     assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
+      globalThis.callArgs(main.publish),
       paths.map((selected) => [selected, "patch"]),
     );
   });
@@ -84,23 +84,20 @@ describe("Fast Publish selection service leases", () => {
     const newest = provide(first);
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
     assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
+      globalThis.callArgs(main.publish),
       paths.map((selected) => [selected, "patch"]),
     );
     main.publish.mock.resetCalls();
 
     newest.dispose();
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
-    assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
-      [[__dirname, "patch"]],
-    );
+    assert.deepEqual(globalThis.callArgs(main.publish), [[__dirname, "patch"]]);
     main.publish.mock.resetCalls();
 
     middle.dispose();
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
     assert.deepEqual(
-      main.publish.mock.calls.map((call) => call.arguments),
+      globalThis.callArgs(main.publish),
       paths.map((selected) => [selected, "patch"]),
     );
   });
