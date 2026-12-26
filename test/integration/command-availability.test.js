@@ -1,15 +1,18 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 const { CompositeDisposable } = require("lumine");
 describe("Fast Publish command availability", () => {
   let main, target, leases, snapshot, paths;
-  beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+  beforeEach(async (t) => {
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("fast-publish")).mainModule;
     target = document.createElement("div");
     target.className = "tree-view";
     lumine.workspace.getElement().appendChild(target);
     leases = new CompositeDisposable();
     snapshot = { entries: [] };
-    paths = jasmine.createSpy("materialize selection").and.returnValue([__dirname]);
+    const selectedPaths = [__dirname];
+    paths = t.mock.fn(() => selectedPaths);
     leases.add(
       main.consumeTreeViewSelection({
         getEntryForTarget: () => null,
@@ -22,25 +25,25 @@ describe("Fast Publish command availability", () => {
     leases.dispose();
     target.remove();
   });
-  it("uses cached folders and disables competing releases while permitting Stop", async () => {
+  it("uses cached folders and disables competing releases while permitting Stop", async (t) => {
     const has = (id) => lumine.commands.canDispatch(target, "fast-publish:" + id);
-    expect(has("git-patch")).toBe(false);
-    expect(has("stop")).toBe(false);
+    assert.equal(has("git-patch"), false);
+    assert.equal(has("stop"), false);
     snapshot = { entries: [{ path: __dirname, kind: "directory" }] };
-    expect(has("git-patch")).toBe(true);
-    expect(paths).not.toHaveBeenCalled();
+    assert.equal(has("git-patch"), true);
+    assert.equal(paths.mock.callCount(), 0);
     let finish;
     const pending = new Promise((resolve) => (finish = resolve)),
-      publish = jasmine.createSpy("release stub").and.returnValue(pending);
+      publish = t.mock.fn(() => pending);
     const running = main.forSelected(publish)({ target });
-    expect(has("git-patch")).toBe(false);
-    expect(has("stop")).toBe(true);
+    assert.equal(has("git-patch"), false);
+    assert.equal(has("stop"), true);
     await main.forSelected(publish)({ target });
-    expect(publish).toHaveBeenCalledTimes(1);
+    assert.equal(publish.mock.callCount(), 1);
     finish();
     await running;
-    expect(paths).not.toHaveBeenCalled();
-    expect(has("git-patch")).toBe(true);
-    expect(has("stop")).toBe(false);
+    assert.equal(paths.mock.callCount(), 0);
+    assert.equal(has("git-patch"), true);
+    assert.equal(has("stop"), false);
   });
 });

@@ -1,8 +1,10 @@
+const { describe, beforeEach, afterEach, it } = require("node:test");
+const assert = require("node:assert/strict");
 describe("Fast Publish selection service leases", () => {
   let main, hub, consumer, providers, tree;
   const paths = [__dirname, require("node:path").dirname(__dirname)];
-  beforeEach(async () => {
-    jasmine.attachToDOM(lumine.workspace.getElement());
+  beforeEach(async (t) => {
+    globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("fast-publish")).mainModule;
     hub = new lumine.packages.serviceHub.constructor();
     consumer = hub.consume("tree-view.selection", "^1.0.0", (provider) =>
@@ -13,7 +15,7 @@ describe("Fast Publish selection service leases", () => {
     tree.className = "tree-view";
     lumine.workspace.getElement().appendChild(tree);
     // Mock the complete release boundary before dispatch: no write/tag/push runs.
-    spyOn(main, "publish").and.resolveTo();
+    t.mock.method(main, "publish", async () => {});
   });
   afterEach(async () => {
     consumer.dispose();
@@ -39,7 +41,10 @@ describe("Fast Publish selection service leases", () => {
 
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
 
-    expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "patch"]));
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      paths.map((selected) => [selected, "patch"]),
+    );
   });
 
   it("restores a previous live distinct selector when the latest provider ends", async () => {
@@ -49,21 +54,27 @@ describe("Fast Publish selection service leases", () => {
 
     await lumine.commands.dispatch(tree, "fast-publish:git-minor");
 
-    expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "minor"]));
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      paths.map((selected) => [selected, "minor"]),
+    );
   });
 
-  it("does not let a retained old lease remove the same payload in a later activation", async () => {
+  it("does not let a retained old lease remove the same payload in a later activation", async (t) => {
     const service = selection(...paths);
     const old = provide(service);
     await lumine.packages.deactivatePackage("fast-publish");
     main = (await lumine.packages.activatePackage("fast-publish")).mainModule;
-    spyOn(main, "publish").and.resolveTo();
+    t.mock.method(main, "publish", async () => {});
     provide(service);
     old.dispose();
 
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
 
-    expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "patch"]));
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      paths.map((selected) => [selected, "patch"]),
+    );
   });
 
   it("selects exact surviving A-B-A edge order for actual release dispatch", async () => {
@@ -72,16 +83,25 @@ describe("Fast Publish selection service leases", () => {
     const middle = provide(selection(__dirname));
     const newest = provide(first);
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
-    expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "patch"]));
-    main.publish.calls.reset();
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      paths.map((selected) => [selected, "patch"]),
+    );
+    main.publish.mock.resetCalls();
 
     newest.dispose();
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
-    expect(main.publish.calls.allArgs()).toEqual([[__dirname, "patch"]]);
-    main.publish.calls.reset();
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      [[__dirname, "patch"]],
+    );
+    main.publish.mock.resetCalls();
 
     middle.dispose();
     await lumine.commands.dispatch(tree, "fast-publish:git-patch");
-    expect(main.publish.calls.allArgs()).toEqual(paths.map((selected) => [selected, "patch"]));
+    assert.deepEqual(
+      main.publish.mock.calls.map((call) => call.arguments),
+      paths.map((selected) => [selected, "patch"]),
+    );
   });
 });
