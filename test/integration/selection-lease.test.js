@@ -7,8 +7,8 @@ describe("Fast Publish selection service leases", () => {
     globalThis.attachToDOM(lumine.workspace.getElement());
     main = (await lumine.packages.activatePackage("fast-publish")).mainModule;
     hub = new lumine.packages.serviceHub.constructor();
-    consumer = hub.consume("tree-view.selection", "^1.0.0", (provider) =>
-      main.consumeTreeViewSelection(provider),
+    consumer = hub.consume("tree-view.selection", "^1.0.0", (provider, delivery) =>
+      main.consumeTreeViewSelection(provider, delivery),
     );
     providers = [];
     tree = document.createElement("div");
@@ -32,6 +32,23 @@ describe("Fast Publish selection service leases", () => {
     providers.push(registration);
     return registration;
   }
+
+  it("keeps the original publish targets when a command update fails", (t) => {
+    provide(selection(...paths));
+    const failure = new Error("Command refresh failed");
+    const refresh = t.mock.method(lumine.commands, "invalidateAvailability", () => {
+      throw failure;
+    });
+    try {
+      assert.throws(
+        () => provide(selection(__dirname)),
+        (error) => error === failure,
+      );
+    } finally {
+      refresh.mock.restore();
+    }
+    assert.deepEqual(main.getPublishPaths(tree), paths);
+  });
 
   it("keeps batch selection when one of two shared payload leases ends", async () => {
     const service = selection(...paths);
