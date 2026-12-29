@@ -214,6 +214,27 @@ describe("fast-publish", () => {
       assert.deepEqual(workflow[2], { refresh: "both" });
     });
 
+    it("links each publication result to just its own version change", async () => {
+      const offset = lumine.notifications.getNotifications().length;
+      await mainModule.publish(tempDir, "patch");
+      mainModule.gitPrepare.mock.mockImplementation(() => {
+        throw new Error("Push failed");
+      });
+      await mainModule.publish(tempDir, "patch");
+      const [first, success, second, failure] = lumine.notifications
+        .getNotifications()
+        .slice(offset)
+        .filter((notice) => notice.getMessage().startsWith("Fast Publish:"));
+      assert.equal(success.getType(), "success");
+      assert.equal(failure.getType(), "error");
+      failure.dismiss();
+      assert.equal(second.isDismissed(), true);
+      assert.equal(first.isDismissed(), false);
+      assert.equal(success.isDismissed(), false);
+      success.dismiss();
+      assert.equal(first.isDismissed(), true);
+    });
+
     // Every manifest in the fleet ends with a newline. Writing one without it
     // makes the released commit fail its own format check, so the tag would
     // point at a commit whose CI is red.
@@ -336,6 +357,13 @@ describe("fast-publish", () => {
       await firstStarted;
       await new Promise((resolve) => requestAnimationFrame(resolve));
       assert.equal(mainModule.publish.mock.callCount(), 1);
+      const [requested, stopped] = lumine.notifications
+        .getNotifications()
+        .filter((notice) => notice.getMessage().startsWith("Fast Publish:"))
+        .slice(-2);
+      assert.equal(stopped.getMessage(), "Fast Publish: loop stopped");
+      stopped.dismiss();
+      assert.equal(requested.isDismissed(), true);
       selection.dispose();
     });
   });
